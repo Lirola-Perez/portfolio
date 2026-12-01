@@ -107,9 +107,32 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
     | **Cloud Service Runtime** | Cloud Dashboard / Secret Manager | Injected directly into production containers/serverless functions. |
     | **CI/CD Pipeline** | GitHub Repository / Actions Secrets | Used by automated test runners, linter checks, and image build tasks. |
 
-    #### 3. Microservices detailed description:
+    #### 3. Microservices: two main tasks.
 
-    ##### 3.1. service_core
+    The micro-services/jobs are separated and can be run independiently. However, there are two major independent tasks: 
+    1.  **Model training task** (jobs):
+      This task corresponds to the four-steps process
+
+        ```
+        service_core --> service_runner --> service_postprocess --> neuronal_network
+        ```
+
+        This above sequence can be summarized: first creating the objects, second running simulations, third preparing results for neuronal network and, finally, training the model. Ultimate final result of this process is the trained neuronal network specialized in energy performance.
+        The four-step process communicates between them in the sense that one service needs the result from another if we want to get the expected result, however they are independent. For example, if a user set the `service_postprocess` without new data from the `service_runner`, then it will not trigger the postprocess because the task was already done before. 
+        >**DISCLAMER**: technically, this task is done that should be triggered once (jobs). Thea are not conceived as services right now. However, the whole project is created thinking on scalability, for this reason, they are called *"services"*. In the future, the improvement could be done in a way that the users could add their own EnergyPlus files and they could trigger the training process via interface.
+
+    1.  **Model prediction task** (service):
+        This corresponds to the service `service_ui`. The user uses the interface for performing predictions using the already trained model. It does not need to trigger that process again, since the model is already trained. 
+        >#Only if there is a new set of data bundle or a re-training is needed, the model training four-steps process should be done again for generating the new improved trained model.
+
+    #### 4. Microservices: detailed description.
+
+    - **COMMON FILES**: There are common files that are repeated in these services:
+      -  `Dockerfile`: main file for building the containers. There are set the framework environment, the updates, the working folders, dependencies and running initial commands. It sets also if the container will be public.
+      -  `backend_linker.py`: This file is created specific for the backend cloud service `supabase`. It creates a Client class with the direction and credentials and its methods. That is the reason why it is repeated in several services: it is needed for linking with the backend, load, retrieve and update.
+      -  `postgres_connection.py`: While the `backend_linker.py` was meant to create the link with the backend, this file `postgres_connection.py` connect with the database. It writes, loads and updates the tables recording the process. This is key for the program because the database stage is the link for triggering the jobs.
+
+    ##### 4.1. service_core
 
     ```text
     Porfolio/
@@ -117,15 +140,20 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
       ├── project/
       |   ├── service_core/             # Job: Starting classes and procedure
           ...   ├── backend_linker.py     # Connection with backend
-                ├── core.py               # Definition of clases
+                ├── idf_class.py          # Definition of clases
+                ├── manager.py            # Methods from idf-class
                 ├── main.py               # Service master code
-                ├── data_preparation.py   # Load and preparation of data
                 ├── testing.py            # Test for integrity (in pipeline)
                 ├── Dockerfile            # Container constructor
                 └── requirements.txt      # Container dependencies list
     ```
 
-    ##### 3.2. service_runner
+    - The `idf_class.py` contains the creation of the IDF object needed for later customization and parametrization. The `eppy` package is loaded on that purpose. There are three fundamental things needed in that package: weather file, `IDF` object and `Energy+.idd` file program from `EnergyPlus`.
+    - The `manager.py` calls the idf-class and contains all the methods related to the IDF class, such as load it, selections, substitutions, parametrization. Additionally, it generates/saves the new edited IDF file adapted for uniformity in outputs and fitted for simulation.
+    - The `main.py` calls the idf-manager and places the client type (local or cloud-supabase) for loading and reading files as well as storing the parametrized generated files.
+
+
+    ##### 4.2. service_runner
 
     ```text
     Porfolio/
@@ -141,7 +169,11 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
                 └── requirements.txt        # Container dependencies list
     ```
 
-    ##### 3.3. service_postprocess
+    - the `runner.py` define the runner-class identifying the current client (local or cloud supabase). As the other jobs, it has to connect with the database to grab the situation (`Pending`) of the parametrized registered IDF files generated from the `service_core` job. If the database has `Pending` idf files, then grabs them, and the corresponding weather files, and saves them in a temporary folder (cache). This temporary folder allows to write the needed files for loading the run and, later the output files results that would be selected to be uploaded.
+    - the `main.py` is the master file that initializes the client (load or cloud) and the runner.
+
+
+    ##### 4.3. service_postprocess
 
     ```text
     Porfolio/
@@ -158,7 +190,10 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
                 └── requirements.txt        # Container dependencies list
     ```
 
-    ##### 3.4. neuronal_network
+    - The `grabber.py` file has the task of connecting with the database (defined the corresponding client) and grabbing the `Completed` simulation runs registered in the table. If some simulation run is completed, then it search for the results, loads them and start to configure them for fitting the criteria needed for the neuronal network.
+    - The `main.py` is the master file that the client (load and cloud) and the postprocess data worker.
+
+    ##### 4.4. neuronal_network
 
     ```text
     Porfolio/
@@ -176,7 +211,7 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
                 └── requirements.txt        # Container dependencies list
     ```
 
-    ##### 3.5. service_ui
+    ##### 4.5. service_ui
 
     ```text
     Porfolio/
@@ -195,4 +230,9 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
                 └── requirements.txt        # Container dependencies list
     ```
 
+    - The `templates/index.html` Defines the web UI layout, CSS styling, dropdowns, and input fields. When the user clicks the prediction button, it sends the input data over HTTP (as form data or JSON) to the `@app.post(...)` endpoint in `FastAPI`.
+    - The `main.py` initializes the database/Supabase client (local or cloud) and creates the `FastAPI` app (`@app`) to expose REST endpoints:
+      - `@app.get("/")`: wrapps in the root the function `root` that gives the html template as result, consequently rendering the webpage.
+      - `@app.post(...)`: wrapps in the root the function `calculate_prediction`, that receives the submitted inputs. Then, it uses a class `PredictionInput` that validates the structured data from the user interface (commonly JSON request bodies) using `BaseModel` from the `pydantic` module. The fields are read by FastAPI `Form()` allowing mapping them for operations and generating the result. That result is sent to the client as HTTP response.
+      >NOTE ABOUT **`async`**: Using async def for non-blocking I/O so the server can handle other requests while awaiting external calls (If regular `def` is used (or offload heavy work) then I/O are blockedg/CPU-bound tasks in order to avoid blocking FastAPI's event loop.
 
