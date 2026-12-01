@@ -8,7 +8,7 @@
 
 Initial public release of the Building Energy Simulation & Neural Network Surrogate Platform.
 
-#### 1. Environment & Parametric Simulation Engine:
+#### 1. Environment and Parametric Simulation Engine:
 
 For this project, I used NixOS as my operating system. Declarative system configuration and atomic rollbacks make NixOS a natural local counterpart to Infrastructure as Code (IaC)—allowing dependencies, toolchains, and services to be modified cleanly without risking environment drift.
 
@@ -16,9 +16,9 @@ The first step in the repository was defining an isolated, reproducible developm
 
 - **Pinned & Isolated Dependencies**: Instead of relying on host-level global packages, the flake pulls a pinned revision of nixpkgs (`nixos-unstable` locked via `flake.lock`) with `allowUnfree = true` for local tooling (such as VS Code).
 
-- **Scientific, Web & ML Python Environment**: Python is not a program to be downloaded and ready to use (in NixOS reference system), such as others like `git` or `terraform`. For that reason, a dedicated Python 3.13 environment (`myPython`) bundles the data science and machine learning libraries (`tensorflow`, `pandas`, `numpy`, `scikit-learn`), backend stack (`sqlalchemy`, `supabase`), linting and testing (`ruff`, `pytest`) and web design support (`fastapi`,) overriding `mlxtend (doCheck = false)` to bypass upstream numerical test sensitivity during builds - raising numerical misreadings avoiding to build properly the environment -
+- **Scientific, Web and ML Python Environment**: Python is not a program to be downloaded and ready to use (in NixOS reference system), such as others like `git` or `terraform`. For that reason, a dedicated Python 3.13 environment (`myPython`) bundles the data science and machine learning libraries (`tensorflow`, `pandas`, `numpy`, `scikit-learn`), backend stack (`sqlalchemy`, `supabase`), linting and testing (`ruff`, `pytest`) and web design support (`fastapi`,) overriding `mlxtend (doCheck = false)` to bypass upstream numerical test sensitivity during builds - that raised numerical misreadings avoiding to build properly the environment -
 
-- **Custom `eppy` Packaging & EnergyPlus Integration inside Python Environment**: Because `eppy` *(the Python scripting interface for EnergyPlus `.idf` models)* was unavailable in `nixpkgs`, the flake uses `buildPythonPackage` and hatchling to build `eppy 0.5.68` from source fetched via `fetchPypi` *(verified with its SHA-256 source hash)*, bridging the Python environment with the EnergyPlus simulation setup. Its runtime dependencies are declared in `propagatedBuildInputs` so they are available whenever `eppy` is used.
+- **Custom `eppy` Packaging and EnergyPlus Integration inside Python Environment**: Because `eppy` *(the Python scripting interface for EnergyPlus `.idf` models)* was unavailable in `nixpkgs`, the flake uses `buildPythonPackage` and hatchling to build `eppy 0.5.68` from source fetched via `fetchPypi` *(verified with its SHA-256 source hash)*, bridging the Python environment with the EnergyPlus simulation setup. Its runtime dependencies are declared in `propagatedBuildInputs` so they are available whenever `eppy` is used.
 
 - **Unified DevOps Shell and Python environment load**: Entering the shell (with `nix develop` in `devShells.x86_64-linux.default`) provides `terraform`, `google-cloud-sdk`, `kubernetes`, `pandoc`, and `texliveMedium` alongside a `shellHook` that bootstraps a local `.venv` with `--system-site-packages` — giving both, the shell session (via `source .venv/bin/activate`) and the IDE (Integrated Development Environment, such as VS Code) access to the `myPython` environment.
 
@@ -27,13 +27,13 @@ Those above points are the reason why the two steps for setting the work environ
 - Running flake environment: `nix develop` command
 - Entering the Python environment: `source .venv/bin/activate`
 
-#### 2. Microservices Architecture & Orchestration
+#### 2. Microservices Architecture and Orchestration
 
-This project has evolved naturally from a more or less initial monolithic structure to a native micro-service one. 
+This project has evolved naturally from a more or less initial monolithic structure to a native micro-service one.
 
 Microservice structure is the better fit for a scalable orchestrated cloud app. Ogirinally all parts of this project were designed as permanent running microservices, however as the `service_core`, `service_runner`, `service_postprocess` and training `neuronal_network` were called exclusively on the generation of the machine learning final model, there were no need to make them services and they changed as jobs (that means, they are called when new model is improved). That leaves only the web service as the only permanent running service in the project.
 
-- **Containerized Services (`docker-compose.yaml`):** Decoupled the monolithic simulation script into dedicated, containerized microservices separated conveniently (SoC):
+- **Containerized Services (`docker-compose.yaml`):** Decoupled the monolithic simulation script into dedicated, containerized microservices separated conveniently, Separation of Concerns (SoC):
   - **CREATION-PARAMETRIZATION**: **`service_core`**: Manages IDF configurations with built object-oriented `.idf` parsing, parametric variations (`idf_class.py`, `idf_parametric.py`), and REST/manager workflows.
   - **SIMULATION RUNS**:**`service_runner`**: Executes EnergyPlus batch simulations on demand.
   - **DATA PREPARATION**:**`service_postprocess`**: Extracts, cleans, and aggregates raw simulation outputs into structured datasets (`grabber.py`).
@@ -47,7 +47,7 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
 - **Orchestration**
   The orchestration was managed by docker containerization. Each service is defined by its corresponding `Dockerfile` with its own particularities. The main considerations are:
   - Related to **SIMULATION ENGINE: `EnergyPlus`**:
-    - **in `service_core`**: for using the python package `eppy` (related to EnergyPlus), the identification of the extension idfs and subsequent objects needs the file `Energy+.idd`. For this reason, that file should be downloaded from the repo.
+    - **in `service_core`**: for using the python package `eppy` (related to `EnergyPlus`), the identification of the extension `idf`'s and subsequent objects needs the file `Energy+.idd`. For this reason, that file should be downloaded from the repo.
     - **in `service_runner`**: as the principal task of this service is running simulations, the packed binaries of the program are downloaded and unpacked.
   - Related to **CONNECTIONS**:
     - There are two major needs for different services:
@@ -55,12 +55,12 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
       >- *#Note: Google Cloud provides services for data administration (tables and storage capacity), however for this project `supabase` is used because it is free. The downside of this is the limited storage capacity of the free service*.
       - **database tables**: The client driver is set by `psycopg2` and `.connect(...)` with the postgres server locally or cloud (supabase). 
         - If it is **locally**, it connects (through `<LOCALHOST>:<PORT>` with credentials `<USER>` and `<PASSWORD>` to the running container (image built), 
-        - if it is **cloud-based**, it connects with `supabase` already incorporated postgress service (using the credentials injected in the url: `<PASSWORD>@<POOLER_HOST>` and using TSL connection `sslmode=require`)
-       Again the definition of `BACKEND_STORAGE_CLOUD` in the Dockerfiles plays a role in the creation, read, write and update of the project tables. Locally, the tables are recorded in a postgresql service. That services is built as image by the `docker_compose.yml` file and is called in the file `postgres_connection.py`. In the cloud version, the client providing the data administration is the `supabase` service, as well as the storage capacity in this case.
+        - if it is **cloud-based**, it connects with `supabase` already incorporated postgress service (using the credentials injected in the url: `<PASSWORD>@<POOLER_HOST>` and using Transport Layer Secuerity encryption protocol (TLS/SSL) connection `sslmode=require`)
+       Again the definition of `BACKEND_STORAGE_CLOUD` in the Dockerfiles plays a role in the creation, read, write and update of the project tables. Locally, the tables are recorded in a postgresql service. That services are built as image by the `docker_compose.yml` file and is called in the file `postgres_connection.py`. In the cloud version, the client providing the data administration is the `supabase` service, as well as the storage capacity in this case.
 
       | Variable | Example Value / Structure | Purpose & Role | 
       | ----- | ----- | ----- | 
-      | `DATABASE_URL` | `postgresql://postgres.<project_ref>:<PASSWORD>@<POOLER_HOST>:5432/postgres?sslmode=require` | Primary DSN used by `psycopg2.connect()`. Overrides fallback logic to direct queries to Supabase. | 
+      | `DATABASE_URL` | `postgresql://postgres.<project_ref>:<PASSWORD>@<POOLER_HOST>:5432/postgres?sslmode=require` | Primary Domain Name System (DNS) used by `psycopg2.connect()`. Overrides fallback logic to direct queries to Supabase. | 
       | `DATABASE_PASSWORD` | `YourSupabaseDbPassword` | Dedicated database password configured in Supabase (distinct from login/dashboard password). | 
       | `SUPABASE_URL` | `https://<project_ref>.supabase.co` | REST/Storage base API URL for bucket interactions. | 
       | `SUPABASE_KEY` | `eyJhbGciOi...` | Anon/Service key for object storage and API authentication. |
@@ -71,8 +71,8 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
     - **Code**:
       - **Data preparation and analysis**: Although it sounds trivial, first security measures start by preserving the integrity of the original data
         - In pure python:
-          - Treating tuples as security measure to preserve data that should not change.
-          - That can be achieved making `.copy()` of data before starting to manipulate it. (`.deepcopy()` method ensures pure isolation)
+          - Treating **tuples** as security measure to preserve data that should not change.
+          - That can be achieved making **`.copy()`** of data before starting to manipulate it. (`.deepcopy()` method ensures pure isolation)
         - With packages: `numpy`, `pandas`:
           - Normally, they "duplicate" the data when doing operations with it by default (unless in-place methods are used, such as `.add_()`, that are not used in this project)
         - With package: `tensorflow`:
@@ -80,26 +80,26 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
     - **Containerization**:
       - **creation of `.env` file**: Within other variables, `.env` file contains information about the `postgresql` and `supabase` clients, passwords and URLs.
       - **Environmental variables references**: Once the sensible variables are set in the `.env` file, if some other file needs them they are referenced to them, never hardcoded. This is case, for example, in the file `docker_compose.yaml` loading the `.env` file and then using references.
-      - **Dockerfile user**: All containers are initialized with user `app` instead of `root`. This measures limits the capacity of making any modification beyond the requires.
+      - **Dockerfile user**: All containers are initialized with **user `<specific user name>`** instead of `root`. This measures limits the capacity of making any modification beyond the requires.
       - **Containers ports and addresses**: All containers are private (`127.0.0.1`) excpect the one needed to be exposed to public: `ui_service`.
     - **CI/CD process**:
       - **`.gitignore`**: the project was tracked by Git on GitHub in my private profile. `.gitignore` was set, first thing, to avoid pushing any sensible data (or unnecessary files). The file with the variables `.env` is included in the list.
       - **Pipeline**: as security measure a pipeline was set for checking the containers and building their images:
-        - **GitHub secrets**: to avoid sensible information in the configuration of the building process, I have used the `secrets` feature in GitHub when triggering the `Actions`. So, I passed part of the environmental variables written in `.env` (URL for postgres database and `supabase` and corresponding passwords)
-        >#Note: **`secrets.GITHUB_TOKEN`** is created automaticly at each workflow run, for that reason, it does not appear in the secrets vault in actions.
+        - **GitHub secrets**: to avoid sensible information in the configuration of the building process, I have used the `secrets` feature in GitHub when triggering the `Actions`. So, I passed part of the environmental variables written in `.env` (URL for postgres database and `supabase` and corresponding passwords, such cloud token)
+        >#Note: **`secrets.GITHUB_TOKEN`** variable is created automaticly at each workflow run, for that reason, it does not appear in the secrets vault in actions.
         >#Note: GitHub offers an extense feature measure to detect dependencies and sensible information exposure. That could, eventually, be added and completement the security good practices.
         - **Jobs: testing and pushing**: (`.github/workflows/ci.yaml`): 
           - Configured automated `pytest` test suites
           - `ruff` linting/formatting enforcement
-          - multi-architecture container builds tagged by branch, commit SHA
-          - SemVer releases pushed to GitHub Container Registry (`ghcr.io`).
+          - multi-architecture container builds tagged by branch, commit `SHA`
+          - `SemVer` releases pushed to GitHub Container Registry (`ghcr.io`).
     - **Cloud deployment: `terraform`**:
-      - Considering the orchestration as the whole process till public production, final step in `terraform` contemplates also security measures. In this object I have opted to manage the secrets through variables (no vaults or third party admon). Three files are essential:
-        - **`variables.tf` file**: This is the file for defining the variables used for terraforming. The sensitive ones are declair as a reference name, type of variable,and most importantly, setting `sensitive = true` and without default value. These declared sensitive variables will be called in `secrets.tf` file.
+      - Considering the orchestration as the whole process till public production, final step in `terraform` contemplates also security measures. In this object I have opted to manage the secrets through variables (no vaults or third party administration). Three files are essential:
+        - **`variables.tf` file**: This is the file for defining the variables used for terraforming. The sensitive variables are declared as a reference names, type of variables,and most importantly, setting `sensitive = true` and without default values. These declared sensitive variables will be called in `secrets.tf` file.
         - **`terraform.tfvars` file**: In this file all sensible environmental variables (related to infrastructure, clients, passwords ...) are explicitly written. THIS file must be excluded from CI/CD, so it should be **included in `.gitignore` (`*.tfvars`)**
-        - **`secrets.tf` file**: Every sensible variable that should be kept private to public, should be managed by a `resource "google_secret_manager_secret"`. Then, assigning the variable (in `variable.tf`) to the secret and finally, granting the artifact access to the secret with `resource "google_secret_manager_secret_iam_member"`. this file set also the resource `ghcr_secret` that will grant access to the github password `PAT` (Personal Access Token) thought `ghcr_secret_version`. That is used for load the credentials to grant access to the artifacts atomatic created in repository `ghcr.io` (created by the github pipeline). 
+        - **`secrets.tf` file**: Every sensible variable that should be kept private to public, should be managed by a `resource "google_secret_manager_secret"`. Then, assigning the variable (in `variable.tf`) to the secret and finally, granting the artifact access to the secret with `resource "google_secret_manager_secret_iam_member"` (Identity and Access Management IAM). This file sets also the resource `ghcr_secret` that will grant access to the github password `PAT` (Personal Access Token, saved conveniently in GitHub Secrets) thought `ghcr_secret_version`. That is used for load the credentials to grant access to the artifacts atomatic created in repository `ghcr.io` (generated by the github pipeline).
         - **`main.tf` file**: those sensible environmental variables will be loaded as `value_source {secret_key_ref {...}}`.
-      - **Containers in cloud**: Google Cloud injects explicitly bound environment variables and Secret Manager secrets (should be seen in `Secret Manager` in Google Cloud), that should be declared properly as secrets (`terraform`), into each Cloud Run container at startup (runtime). It is very similar to GitHub Action procedure, with the difference that these secrets declared in GitHub are injected in building,testing or deploying.
+      - **Containers in cloud**: `Google Cloud` injects explicitly bound environment variables and `Secret Manager` secrets (that should be introduced manually in `Secret Manager` in Google Cloud or declared properly as secrets in `terraform`), into each Cloud Run container at startup (runtime). This procedure is very similar to GitHub Action procedure, with the difference that the secrets declared in GitHub are injected in building, testing or deploying not runtime.
        
     | Scope | Location | Primary Purpose |
     | :--- | :--- | :--- |
@@ -107,4 +107,92 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
     | **Cloud Service Runtime** | Cloud Dashboard / Secret Manager | Injected directly into production containers/serverless functions. |
     | **CI/CD Pipeline** | GitHub Repository / Actions Secrets | Used by automated test runners, linter checks, and image build tasks. |
 
-    ## Working in Progress ...
+    #### 3. Microservices detailed description:
+
+    ##### 3.1. service_core
+
+    ```text
+    Porfolio/
+      ├── .github/
+      ├── project/
+      |   ├── service_core/             # Job: Starting classes and procedure
+          ...   ├── backend_linker.py     # Connection with backend
+                ├── core.py               # Definition of clases
+                ├── main.py               # Service master code
+                ├── data_preparation.py   # Load and preparation of data
+                ├── testing.py            # Test for integrity (in pipeline)
+                ├── Dockerfile            # Container constructor
+                └── requirements.txt      # Container dependencies list
+    ```
+
+    ##### 3.2. service_runner
+
+    ```text
+    Porfolio/
+      ├── .github/
+      ├── project/
+      |   ├── service_core/               # Job: Starting classes and procedure
+          ├── service_runner/             # Job: Runner engine EPlus
+          ...   ├── backend_linker.py       # Connection with backend
+                ├── runner.py               # EnergyPlus runner code
+                ├── main.py                 # Service master code
+                ├── postgres_connection.py  # Database connection
+                ├── Dockerfile              # Container constructor
+                └── requirements.txt        # Container dependencies list
+    ```
+
+    ##### 3.3. service_postprocess
+
+    ```text
+    Porfolio/
+      ├── .github/
+      ├── project/
+      |   ├── service_core/               # Job: Starting classes and procedure
+          ├── service_runner/             # Job: Runner engine EPlus
+          ├── service_postprocess/        # Job: Simulation data retriever and editor
+          ...   ├── backend_linker.py       # Connection with backend
+                ├── grabber.py              # Simulation output data retriever
+                ├── main.py                 # Service master code
+                ├── postgres_connection.py  # Database connection
+                ├── Dockerfile              # Container constructor
+                └── requirements.txt        # Container dependencies list
+    ```
+
+    ##### 3.4. neuronal_network
+
+    ```text
+    Porfolio/
+      ├── .github/
+      ├── project/
+      |   ├── service_core/               # Job: Starting classes and procedure
+          ├── service_runner/             # Job: Runner engine EPlus
+          ├── service_postprocess/        # Job: Simulation data retriever and editor
+          ├── neuronal_network/           # Job: Machine learning & modeling service
+          ...   ├── backend_linker.py       # Connection with backend
+                ├── core.py                 # Neuronal network definition
+                ├── main.py                 # Neuronal trainer and final model
+                ├── testing.py              # Analyser helper
+                ├── Dockerfile              # Container constructor
+                └── requirements.txt        # Container dependencies list
+    ```
+
+    ##### 3.5. service_ui
+
+    ```text
+    Porfolio/
+      ├── .github/
+      ├── project/
+      |   ├── service_core/               # Job: Starting classes and procedure
+          ├── service_runner/             # Job: Runner engine EPlus
+          ├── service_postprocess/        # Job: Simulation data retriever and editor
+          ├── neuronal_network/           # Job: Machine learning & modeling service
+          ├── service_ui/                 # Micro-service: FastAPI user interface & frontend 
+          ...   ├── templates/              # Connection with backend
+                |     └── index.html        # Basic html web ui
+                ├── backend_linker.py       # Connection with backend
+                ├── main.py                 # Triggers and wrapped methods
+                ├── Dockerfile              # Container constructor
+                └── requirements.txt        # Container dependencies list
+    ```
+
+

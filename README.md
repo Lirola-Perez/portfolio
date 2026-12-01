@@ -55,10 +55,11 @@ Porfolio/
 │   └── workflows/
 │       └── ci.yaml             # Automated CI pipeline & testing
 ├── project/
-│   ├── service_ui/             # Micro-service: FastAPI user interface & frontend rendering
-|   ├── service_postprocess/    # Job: Read and preparation of the data from the runner
+|   ├── service_core/           # Job: Starting classes and procedure
 |   ├── service_runner/         # Job: Runner engine EPlus
+|   ├── service_postprocess/    # Job: Read and preparation of the data from the runner 
 |   ├── neuronal_network/       # Job: Machine learning inference & modeling service
+|   ├── service_ui/             # Micro-service: FastAPI user interface & frontend rendering  
 │   ├── db_init/                # Postgres database initialization
 │   ├── common_storage/         # Local storage: Shared volume data root (/common_storage)
 │   ├── tests/                  # Integration and unit test suite
@@ -69,7 +70,8 @@ Porfolio/
 ├── main.tf                     # Terraform main file
 ├── secrets.tf                  # Terraform secrets administration
 ├── variables.tf                # Terraform variables definition
-└── README.md
+├── PORTFOLIO_MEMORY.md         # Detailed technical description of the project
+└── README.md                   # General project summary
 ```
 
 ### 1. Overview & Definition
