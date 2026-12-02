@@ -2,6 +2,8 @@
 
 ## E2E Building Energy-Performance Machine Learning Project (PoC)
 
+### Application: [Energy-Performance Machine Learning Project - v1.0.0](https://service-ui-193887933563.europe-west1.run.app/)
+
 > Summary of the portfolio, from the beginning to the final first version. Its intention is to gather the process in detail describing the measures taken.
 
 ## First version memory: v1.0.0 - dated on `2026-11-25`
@@ -210,6 +212,12 @@ Microservice structure is the better fit for a scalable orchestrated cloud app. 
                 ├── Dockerfile              # Container constructor
                 └── requirements.txt        # Container dependencies list
     ```
+
+    - the `core.py` file defines the class characteristics from the neuronal network and the auxiliary methods needed to complete its purpose.
+    - The `main.py` file procedes stepwise two major tasks: 
+      - first one is the preparation of the data just about to enter the neuronal network.
+      - Second one consists on calling the neuronal network and feeding it with the data.
+    - The `testing.py` file is an auxiliary file only activated when analysing the training procedure and result before the final model is valid.
 
     ##### 4.5. service_ui
 
