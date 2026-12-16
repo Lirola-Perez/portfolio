@@ -1,0 +1,17 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Runs at 08:00 UTC every 3 days (to avoid Supabase's 7-day inactivity window)
+    - cron: "0 8 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping-database:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run lightweight SELECT 1 query
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          psql "$SUPABASE_URL" -c "SELECT 1;"
